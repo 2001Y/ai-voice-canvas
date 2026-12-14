@@ -29,7 +29,7 @@ const Settings: React.FC<SettingsProps> = ({
       </label>
       <div>
         <label>
-          議事録をAI生成する間隔（ミリ秒）:
+          議事録をAI生成する間隔:
           <input
             type="number"
             value={minutesGenerationInterval}

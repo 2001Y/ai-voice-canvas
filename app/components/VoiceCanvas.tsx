@@ -29,12 +29,49 @@ const VoiceCanvas: React.FC = () => {
   // メモをuseStateで管理
   const [memo, setMemo] = useState("");
 
-  const { proposedMinutes, isGeneratingMinutes } = useAIMinutesGeneration(
-    apiKey,
-    minutesGenerationInterval,
-    transcript,
-    memo
+  const { proposedMinutes, isGeneratingMinutes, cancelGeneration } =
+    useAIMinutesGeneration(apiKey, minutesGenerationInterval, transcript, memo);
+
+  // メモと議事録のローカルストレージ管理を追加
+  const [savedMemo, setSavedMemo] = useLocalStorage<string>("memo", "");
+  const [savedTranscript, setSavedTranscript] = useLocalStorage<string>(
+    "transcript",
+    ""
   );
+  const [savedMinutes, setSavedMinutes] = useLocalStorage<string>(
+    "minutes",
+    ""
+  );
+
+  // 初期値を設定
+  useEffect(() => {
+    setMemo(savedMemo);
+  }, []);
+
+  // メモの自動保存（30秒ごと）
+  useEffect(() => {
+    const saveInterval = setInterval(() => {
+      setSavedMemo(memo);
+    }, 30000);
+
+    return () => clearInterval(saveInterval);
+  }, [memo, setSavedMemo]);
+
+  // 音声入力結果の自動保存（30秒ごと）
+  useEffect(() => {
+    const saveInterval = setInterval(() => {
+      setSavedTranscript(transcript);
+    }, 30000);
+
+    return () => clearInterval(saveInterval);
+  }, [transcript, setSavedTranscript]);
+
+  // 議事録が生成されたときに保存
+  useEffect(() => {
+    if (proposedMinutes) {
+      setSavedMinutes(proposedMinutes);
+    }
+  }, [proposedMinutes, setSavedMinutes]);
 
   const toggleListening = useCallback(() => {
     if (listening) {
@@ -47,26 +84,39 @@ const VoiceCanvas: React.FC = () => {
   const handleAcceptProposal = useCallback(() => {
     setMemo("");
     resetTranscript();
+    setSavedMemo("");
+    setSavedTranscript("");
     toast.info("議事録を採用しました");
-  }, [resetTranscript, setMemo]);
+  }, [resetTranscript, setMemo, setSavedMemo, setSavedTranscript]);
 
   const handleClearAll = useCallback(() => {
     setMemo("");
     resetTranscript();
+    setSavedMemo("");
+    setSavedTranscript("");
+    setSavedMinutes("");
     toast.warning("全てのデータをクリアしました");
-  }, [resetTranscript, setMemo]);
+  }, [
+    resetTranscript,
+    setMemo,
+    setSavedMemo,
+    setSavedTranscript,
+    setSavedMinutes,
+  ]);
 
   // lodashを使用せずに、前回の保存時間を記録する方法で実装
   const lastMemoSaveTimeRef = useRef<number>(0);
 
-  const saveMemoToLocalStorage = useCallback((memoToSave: string) => {
-    const now = Date.now();
-    if (now - lastMemoSaveTimeRef.current > 1000) {
-      // 1秒（1000ミリ秒）以上経過しているかチェック
-      localStorage.setItem("memo", memoToSave);
-      lastMemoSaveTimeRef.current = now;
-    }
-  }, []);
+  const saveMemoToLocalStorage = useCallback(
+    (memoToSave: string) => {
+      const now = Date.now();
+      if (now - lastMemoSaveTimeRef.current > 1000) {
+        setSavedMemo(memoToSave);
+        lastMemoSaveTimeRef.current = now;
+      }
+    },
+    [setSavedMemo]
+  );
 
   const handleMemoChange = useCallback(
     (newMemo: string) => {
@@ -76,10 +126,6 @@ const VoiceCanvas: React.FC = () => {
     },
     [setMemo, saveMemoToLocalStorage]
   );
-
-  useEffect(() => {
-    localStorage.setItem("transcript", transcript);
-  }, [transcript]);
 
   if (!browserSupportsSpeechRecognition) {
     return (
@@ -116,8 +162,9 @@ const VoiceCanvas: React.FC = () => {
         <div className="right-column">
           <MinutesProposal
             proposedMinutes={proposedMinutes}
-            onAcceptProposal={handleAcceptProposal}
+            savedMinutes={savedMinutes}
             isGenerating={isGeneratingMinutes}
+            onCancel={cancelGeneration}
           />
         </div>
       </div>
